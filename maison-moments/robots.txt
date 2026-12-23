@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://maison-moments.onrender.com/sitemap.xml
