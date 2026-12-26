@@ -12,6 +12,10 @@ dialog{width:min(92%,560px);color:#123735;border:0;border-radius:12px;padding:26
 <p>Pretraži regionalnu bazu prema tržištu i djelatnosti. Kontakti su kandidati za pregled. Adrese nisu provjerene slanjem.</p>
 <div class="fields"><label>Tržište<select id="market" onchange="refresh()"><option value="">Cijela regija</option></select></label><label>Djelatnost<select id="sector" onchange="refresh()"><option value="-1">Sve ciljane djelatnosti</option></select></label><label>Broj nacrta<input type="number" id="amount" min="1" value="100" oninput="refresh()"></label></div>
 <div class="flex"><p id="pool"></p><button class="gold" id="auto" onclick="autoDraft()">Generiraj 100 ponuda</button></div></div>
+<details><summary>Dodaj kontakte iz CSV datoteke</summary>
+<p>Svaki red sadrži oznaku tržišta, broj djelatnosti, opću poslovnu adresu i izvor na istoj domeni. Odvoji ih točkom sa zarezom, zarezom ili tabulatorom. Uvoz ne daje privolu za slanje.</p>
+<p style="overflow-wrap:anywhere">hr;1;info@example.hr;https://example.hr/kontakt</p>
+<p id="guide"></p><input type="file" id="csvfile" accept=".csv,.tsv,.txt"><button onclick="readcsv()">Dodaj u bazu</button></details>
 <details><summary>Proširi bazu pretragom weba</summary><p id="live"></p><button id="lookup" onclick="lookup()">Traži nove firme</button></details>
 <details><summary>Privole i odjave</summary><p>Unesi adrese za koje imaš evidentirano dopuštenje, svaku u svoj red. Za odjavu upiši adrese i odaberi blokiranje. Time se uklanjaju njihovi nacrti.</p><textarea id="addresses" rows="4" placeholder="info@example.com"></textarea><input id="proof" placeholder="Izvor i datum privole"><label><input type="checkbox" id="consent">Imam privolu svakog navedenog primatelja za ponude Ventarija.</label><div class="flex"><button onclick="permit()">Evidentiraj privole</button><button class="light" onclick="block()">Blokiraj adrese</button></div><p id="blocked"></p></details>
 <details><summary>Ručni unos kontakata</summary><p>Unesi ili zalijepi kontakte kojima smiješ poslati ponudu. Svaki redak treba sadržavati naziv tvrtke, e-mail i djelatnost odvojene točkom sa zarezom.</p><textarea id="lines" rows="4" placeholder="Naziv tvrtke; kontakt@example.com; građevina"></textarea><div class="flex"><label>Broj ponuda <input type="number" value="1" min="1" id="num" oninput="count()"></label><button id="gen" onclick="generate()">Generiraj 1 ponudu</button></div></details>
@@ -31,7 +35,7 @@ if(!r.ok)throw Error()
 let x=await r.json();state=x;rows=x.rows;
 if($('market').options.length===1){for(let [k,v] of Object.entries(x.regions))$('market').add(new Option(v,k));x.sectors.forEach((v,i)=>$('sector').add(new Option(v,i)))}
 $('blocked').textContent='Blokirano: '+x.blocked.length
-$('live').textContent=x.live?'Pretražuje odabrana tržišta i djelatnosti. Prije početka prikazat će se broj API upita.':'Za nove rezultate s weba treba povezati Brave Search API (BRAVE_KEY). Regionalna baza radi bez ključa.'
+$('live').textContent=x.live?'Pretražuje odabrana tržišta i djelatnosti. Svaki novi krug nastavlja na drugom gradu ili stranici rezultata. Prije početka prikazat će se broj API upita.':'Za nove rezultate s weba treba povezati Brave Search API (BRAVE_KEY). Regionalna baza radi bez ključa.'
 refresh();ready=x.ready;$('msg').textContent=x.msg
 $('note').textContent=(ready?'Sandučić konfiguriran. ':'info@ventario.eu nije povezan. Slanje i provjera odgovora su isključeni. ')+(x.temp?'Privremena pohrana — nakon svake izmjene izvezi kopiju i čuvaj je privatno. Nakon restarta prvo uvezi zadnju kopiju da ne ponoviš slanja.':'')
 $('sync').disabled=!ready
@@ -44,7 +48,7 @@ $('stats').innerHTML=['Nacrti','Poslano','Odgovori','Stopa odgovora'].map((s,i)=
 let f=$('filter').value;$('all').checked=false;$('all').disabled=!['draft','eligible'].includes(f)
 $('list').innerHTML=''
 for(let r of rows.filter(x=>f==='reply'?x.replies:f==='eligible'?x.status==='draft'&&x.proof:x.status===f)){
-let a=document.createElement('article')
+let a=document.createElement('article');a.style.contentVisibility='auto';a.style.containIntrinsicSize='auto 145px'
 a.innerHTML='<div class="flex"><label><input type="checkbox"><b></b></label><small></small></div><div class="flex"><span></span><a target="_blank" rel="noopener noreferrer">Izvor ↗</a></div><details><summary>Pregledaj i uredi poruku</summary><input aria-label="Predmet"><textarea aria-label="Poruka" rows="9"></textarea><div class="flex"><button class="light">Ukloni</button><button>Spremi izmjene</button></div></details>'
 let [c,s]=a.querySelectorAll('input'),b=a.querySelector('textarea'),[d,v]=a.querySelectorAll('button')
 a.querySelector('b').textContent=r.company+' · '+r.addr;a.querySelector('small').textContent=(r.stamp||'')+' · Odgovori '+r.replies
@@ -64,11 +68,14 @@ function selectAll(){document.querySelectorAll('#list input[type=checkbox]:enabl
 function pick(){let n=Number($('quota').value);$('all').checked=false;document.querySelectorAll('#list input[type=checkbox]:enabled').forEach((x,i)=>x.checked=Number.isInteger(n)&&i<n);counter()}
 function filters(){return {country:$('market').value,sector:Number($('sector').value)}}
 function refresh(){if(!state.available)return;let {country,sector}=filters(),n=Number($('amount').value),v=state.available.filter(([c,i])=>(!country||country===c)&&(sector<0||sector===i)).length
-$('pool').textContent=v+' novih kontakata · Baza 26. 12. 2026.'
+$('pool').textContent=v+' za odabrane filtre · Ukupno dostupno: '+state.available.length
+$('guide').textContent=Object.entries(state.regions).map(([k,v])=>k+' = '+v).join(' · ')+' / '+state.sectors.map((v,i)=>(i+1)+' = '+v).join(' · ')
+for(let el of $('market').options)if(el.value)el.textContent=state.regions[el.value]+' ('+state.available.filter(([c,i])=>c===el.value&&(sector<0||sector===i)).length+')'
+for(let el of $('sector').options)if(Number(el.value)>=0)el.textContent=state.sectors[el.value]+' ('+state.available.filter(([c,i])=>i===Number(el.value)&&(!country||country===c)).length+')'
 $('auto').textContent='Generiraj '+phrase(Math.max(0,Math.min(v,n)));$('auto').disabled=!v||!Number.isInteger(n)||n<1
 $('lookup').disabled=!state.live}
 function autoDraft(){api('auto',{...filters(),n:Number($('amount').value)})}
-let pages={}
+async function readcsv(){let file=$('csvfile').files[0];if(!file)return alert('Odaberi datoteku.');await api('import',{csv:await file.text()})}
 async function lookup(){
 if(busy||sending)return
 let f=filters(),tasks=[]
@@ -78,10 +85,10 @@ busy=true;let before=state.available.length,done=0,stop=false
 $('msg').innerHTML='Tražim… <button class="light" id="cancel">Zaustavi</button>';$('cancel').onclick=()=>stop=true
 for(let [country,sector] of tasks){
 if(stop)break
-let k=country+sector
-try{let r=await fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json','X-Ventario':'1'},body:JSON.stringify({country,sector,page:(pages[k]||0)%10})})
+
+try{let r=await fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json','X-Ventario':'1'},body:JSON.stringify({country,sector,})})
 if(!r.ok||!(await r.json()).ok)break
-pages[k]=(pages[k]||0)+1;done++;$('msg').firstChild.textContent=done+' / '+tasks.length+' '
+done++;$('msg').firstChild.textContent=done+' / '+tasks.length+' '
 await new Promise(r=>setTimeout(r,1100))
 }catch{break}}
 busy=false;await api('list');$('msg').textContent='Završeno '+done+' od '+tasks.length+' pretraga. Novi kontakti: '+(state.available.length-before)+(done<tasks.length&&!stop?' · Provjeri API ključ i kvotu.':'')}
