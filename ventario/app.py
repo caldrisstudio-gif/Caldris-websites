@@ -1,3 +1,4 @@
+from prospects import *
 import urllib.request,json,contextlib
 import os,sqlite3,ssl,smtplib,imaplib,email,email.policy,email.utils,hashlib,hmac,time,secrets,re,threading,base64
 from email.message import EmailMessage
@@ -10,6 +11,12 @@ sender='info@ventario.eu'
 db=sqlite3.connect(env('DB_PATH','pilot.db'),check_same_thread=False)
 db.row_factory=sqlite3.Row
 db.execute("create table if not exists letters(id integer primary key, company text, addr text unique, subject text, body text, status text, mid text, replies integer default 0, stamp text)")
+db.executescript('''
+create table if not exists discovered(c text,i integer,addr text unique,url text);
+create table if not exists origins(addr text primary key,c text,i integer,url text);
+create table if not exists suppressed(addr text primary key);
+create table if not exists approved(addr text primary key,proof text);
+''')
 lock=threading.Lock()
 sessions={}
 tries={}
@@ -60,6 +67,64 @@ def run(action:str,request:Request,data:dict):
   key=env('BREVO_KEY')
   ready=bool(env('MAIL_PASSWORD') and env('IMAP_HOST') and (key or env('SMTP_HOST')))
   msg=''
+  if action in ('backup','restore'):
+   secret=env('OWNER_HASH').encode()
+   if action=='backup':
+    payload=json.dumps({t:[list(x) for x in db.execute('select * from '+t)] for t in ['letters','origins','approved','suppressed','discovered']})
+    return dict(data=payload,signature=hmac.new(secret,payload.encode(),'sha256').hexdigest())
+   raw=data.get('data','')
+   check(raw and hmac.compare_digest(hmac.new(secret,raw.encode(),'sha256').hexdigest(),data.get('signature','')))
+   saved=json.loads(raw)
+   with db:
+    for t in ['origins','approved','suppressed','discovered']:
+     for row in saved[t]:
+      db.execute('insert or ignore into '+t+' values('+','.join('?'*len(row))+')',row)
+    for row in saved['letters']:
+     if row[5]!='draft':
+      db.execute("delete from letters where addr=? and status='draft'",(row[2],))
+     db.execute("insert or ignore into letters(company,addr,subject,body,status,mid,replies,stamp) values(?,?,?,?,?,?,?,?)",row[1:])
+    db.execute('delete from approved where addr in (select addr from suppressed)')
+    db.execute("delete from letters where status='draft' and addr in (select addr from suppressed)")
+   msg='Kopija spojena s trenutnim podacima. Odjave imaju prednost.'
+  if action in ('auto','lookup'):
+   c=data.get('country','')
+   i=int(data.get('sector',-1))
+   check((not c or c in MARKETS) and -1<=i<5)
+   if action=='lookup':
+    page=int(data.get('page',0))
+    check(env('BRAVE_KEY') and c and i>=0 and 0<=page<=9)
+    try:
+     found=list(discover(c,i,page))
+     with db:db.executemany('insert or ignore into discovered values(?,?,?,?)',found)
+     return dict(ok=True,added=len(found))
+    except Exception:return dict(ok=False)
+   else:
+    n=int(data['n'])
+    check(n>0)
+    candidates=eligible(db,c,i)[:n]
+    with db:
+     for code,idx,addr,url in candidates:
+      name,subj,body=offer(code,idx,addr)
+      db.execute("insert into letters(company,addr,subject,body,status) values(?,?,?,?,'draft')",(name,addr,subj,body))
+      db.execute("insert or replace into origins values(?,?,?,?)",(addr,code,idx,url))
+    msg=f'Izrađeno {len(candidates)} od {n} nacrta.'+(' Nema više novih kontakata za ove filtre.' if len(candidates)<n else '')
+  if action in ('approve','suppress'):
+   addresses={a.strip().lower() for a in data['addresses'].splitlines() if a.strip()}
+   count=0
+   with db:
+    for a in addresses:
+     if not re.fullmatch(r'[a-z0-9._+%-]+@[a-z0-9.-]+[.][a-z]{2,}',a):continue
+     if action=='suppress':
+      db.execute("insert or ignore into suppressed values(?)",(a,))
+      db.execute("delete from approved where addr=?",(a,))
+      db.execute("delete from letters where addr=? and status='draft'",(a,))
+     else:
+      proof=data['proof'].strip()
+      check(len(proof)>=5 and data.get('consent')==True)
+      if db.execute('select 1 from suppressed where addr=?',(a,)).fetchone():continue
+      db.execute("insert or replace into approved values(?,?)",(a,proof))
+     count+=1
+   msg=f'Evidentirano adresa: {count}.'
   if action=='generate':
    n=int(data['n'])
    check(n>0)
@@ -72,6 +137,7 @@ def run(action:str,request:Request,data:dict):
      name,addr,field=fields
      addr=addr.lower()
      if not name or not field or not re.fullmatch(r'[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]{2,}',addr):continue
+     if db.execute('select 1 from suppressed where addr=?',(addr,)).fetchone():continue
      subject=f'Poslovne prilike za {name}'
      body=f"""Poštovani,
 
@@ -94,7 +160,8 @@ Ako ne želite daljnje poruke, odgovorite s „Odjava”."""
   if action=='delete':
    with db:db.execute("delete from letters where id=? and status='draft'",(data['id'],))
   if action=='send':
-   check(ready and data.get('confirm')==True)
+   check(ready and data.get('confirm')==True and len(data.get('ids',[]))==1)
+   check(db.execute("select 1 from letters join approved using(addr) where id=? and status='draft' and addr=? and addr not in (select addr from suppressed)",(data['ids'][0],data.get('address'))).fetchone(),409)
    sent=0
    try:
     with (contextlib.nullcontext() if key else smtplib.SMTP_SSL(env('SMTP_HOST'),465,context=ssl.create_default_context(),timeout=15)) as smtp:
@@ -140,4 +207,6 @@ Ako ne želite daljnje poruke, odgovorite s „Odjava”."""
      db.executemany('update letters set replies=? where mid=?',[(v,k) for k,v in hits.items()])
     msg='Ulazna pošta provjerena.'
    except Exception:msg='Provjera nije uspjela. Provjerite IMAP.'
-  return dict(rows=[dict(r) for r in db.execute('select * from letters order by id desc')],ready=ready,temp=not env('DB_PATH'),msg=msg)
+  recs=[dict(r) for r in db.execute("""select letters.*,origins.c,origins.i,origins.url,approved.proof from letters left join origins using(addr) left join approved using(addr) order by id desc""")]
+  if action=='send':return dict(sent=sent,msg=msg)
+  return dict(rows=recs,ready=ready,temp=not env('DB_PATH'),msg=msg,regions=MARKETS,sectors=SECTORS,live=bool(env('BRAVE_KEY')),available=[[x[0],x[1]] for x in eligible(db)],blocked=[x[0] for x in db.execute("select addr from suppressed")])
