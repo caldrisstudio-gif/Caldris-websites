@@ -1,3 +1,4 @@
+import urllib.request,json,contextlib
 import os,sqlite3,ssl,smtplib,imaplib,email,email.policy,email.utils,hashlib,hmac,time,secrets,re,threading,base64
 from email.message import EmailMessage
 from fastapi import FastAPI,Request,HTTPException
@@ -21,7 +22,14 @@ async def headers(r,call):
  res.headers.update({'Cache-Control':'no-store','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"})
  return res
 @app.get('/')
-def home():return HTMLResponse(Path('index.html').read_text())
+def home():
+ page=Path('index.html').read_text()
+ if env('MAIL_PASSWORD') and env('IMAP_HOST'):
+  page=page.replace('Sandučić je u pripremi. Još ne primamo upite.','')
+ else:
+  page=re.sub('href="mailto:[^"]+"','aria-disabled="true"',page)
+  page=page.replace('Pošaljite nam djelatnost, regiju i najmanju vrijednost projekta koja vas zanima.', 'Za ogledni pregled bit će dovoljni djelatnost, regija i najmanja vrijednost projekta koja vas zanima.')
+ return HTMLResponse(page)
 @app.get('/lake.webp')
 def lake():return Response(base64.b64decode(Path('lake.txt').read_text()),media_type='image/webp')
 @app.get('/vlasnik')
@@ -49,7 +57,8 @@ def run(action:str,request:Request,data:dict):
   if action=='logout':
    sessions.pop(request.cookies.get('sid'),None)
    return True
-  ready=all(env(x) for x in ('MAIL_PASSWORD','SMTP_HOST','IMAP_HOST'))
+  key=env('BREVO_KEY')
+  ready=bool(env('MAIL_PASSWORD') and env('IMAP_HOST') and (key or env('SMTP_HOST')))
   msg=''
   if action=='generate':
    n=int(data['n'])
@@ -88,8 +97,8 @@ Ako ne želite daljnje poruke, odgovorite s „Odjava”."""
    check(ready and data.get('confirm')==True)
    sent=0
    try:
-    with smtplib.SMTP_SSL(env('SMTP_HOST'),465,context=ssl.create_default_context(),timeout=15) as smtp:
-     smtp.login(sender,env('MAIL_PASSWORD'))
+    with (contextlib.nullcontext() if key else smtplib.SMTP_SSL(env('SMTP_HOST'),465,context=ssl.create_default_context(),timeout=15)) as smtp:
+     if smtp:smtp.login(sender,env('MAIL_PASSWORD'))
      for id in dict.fromkeys(data['ids']):
       row=db.execute("select * from letters where id=? and status='draft'",(id,)).fetchone()
       if not row:continue
@@ -101,11 +110,16 @@ Ako ne želite daljnje poruke, odgovorite s „Odjava”."""
       m['Message-ID']=email.utils.make_msgid(domain='ventario.eu')
       m.set_content(row['body'])
       with db:db.execute("update letters set mid=?,status='check' where id=?",(str(m['Message-ID']),id))
-      smtp.send_message(m)
+      if key:
+       payload={'sender':{'name':'Lukas | Ventario','email':sender},'to':[{'email':row['addr']}],'subject':row['subject'],'textContent':row['body']}
+       req=urllib.request.Request('https://api.brevo.com/v3/smtp/email',data=json.dumps(payload).encode(),headers={'api-key':key,'Content-Type':'application/json'})
+       with urllib.request.urlopen(req,timeout=15) as res:mid=json.load(res)['messageId']
+       with db:db.execute('update letters set mid=? where id=?',(mid,id))
+      else:smtp.send_message(m)
       with db:db.execute("update letters set status='sent',stamp=datetime('now') where id=?",(id,))
       sent+=1
     msg=f'Poslužitelj prihvatio {sent} poruka.'
-   except Exception:msg=f'Prihvaćeno {sent}. Slanje prekinuto. Provjerite SMTP i poruke nepoznatog statusa.'
+   except Exception:msg=f'Prihvaćeno {sent}. Slanje prekinuto. Provjerite uslugu slanja i poruke nepoznatog statusa.'
   if action=='sync':
    check(ready)
    try:
