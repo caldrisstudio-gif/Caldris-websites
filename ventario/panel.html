@@ -1,37 +1,56 @@
 <!doctype html><html lang="hr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ventario · Kontrolna ploča</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#153733;font:15px/1.52 Arial}nav,section{padding:24px 6vw}nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{background:#123735;color:white}a{color:inherit;text-decoration:none;letter-spacing:4px;font:22px Georgia}h1,h2,strong{font:42px Georgia;margin:15px 0}h2{font-size:27px}button,input,textarea,select{font:inherit;padding:11px 15px;border:1px solid #c8cfc6;border-radius:6px;color:inherit;background:white}button{background:#133d39;color:white;cursor:pointer;border:none}button:hover{background:#285e56}button:disabled{opacity:.5;cursor:default}.light{background:#e5e9e1;color:#143633}.gold{background:#ebd5a5;color:#173634}textarea,input:not([type=checkbox]){width:100%;margin:7px 0}input[type=number]{max-width:90px}input[type=checkbox]{width:19px;height:19px;accent-color:#153733}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}article,details{background:white;border:1px solid #dedfd6;border-radius:9px;padding:20px;margin-bottom:12px;overflow-wrap:anywhere}strong{display:block}summary{cursor:pointer;font-weight:bold}#note{background:#f3e7cf;padding:14px}#msg{position:sticky;top:0;background:#143733;color:white;padding:13px;z-index:1}#msg:empty{display:none}label{display:inline-flex;align-items:center;gap:6px}#list{margin-top:15px}small{font-size:13px;color:#516960}@media(max-width:680px){#stats{grid-template-columns:1fr 1fr}article,details{padding:14px}h1{font-size:32px}button{padding:10px;font-size:14px}input,textarea{font-size:16px}}</style>
+<style>*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#153733;font:15px/1.52 Arial}nav,section{padding:24px 6vw}nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}nav{background:#123735;color:white}a{color:inherit;text-decoration:none;letter-spacing:4px;font:22px Georgia}h1,h2,strong{font:42px Georgia;margin:15px 0}h2{font-size:27px}button,input,textarea,select{font:inherit;padding:11px 15px;border:1px solid #c8cfc6;border-radius:6px;color:inherit;background:white}button{background:#133d39;color:white;cursor:pointer;border:none}button:hover{background:#285e56}button:disabled{opacity:.5;cursor:default}.light{background:#e5e9e1;color:#143633}.gold{background:#ebd5a5;color:#173634}textarea,input:not([type=checkbox]){width:100%;margin:7px 0}input[type=number]{max-width:90px}input[type=checkbox]{width:19px;height:19px;accent-color:#153733}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}article,details{background:white;border:1px solid #dedfd6;border-radius:9px;padding:20px;margin-bottom:12px;overflow-wrap:anywhere}strong{display:block}summary{cursor:pointer;font-weight:bold}#note{background:#f3e7cf;padding:14px}#msg{position:sticky;top:0;background:#143733;color:white;padding:13px;z-index:1}#msg:empty{display:none}label{display:inline-flex;align-items:center;gap:6px}#list{margin-top:15px}small{font-size:13px;color:#516960}@media(max-width:680px){#stats{grid-template-columns:1fr 1fr}article,details{padding:14px}h1{font-size:32px}button{padding:10px;font-size:14px}input,textarea{font-size:16px}}
+.campaign{background:#123735;color:#fff;padding:clamp(18px,3vw,42px);border-radius:14px;margin:18px 0}
+.campaign small{color:#e4cc99;letter-spacing:2px}.campaign input,.campaign select{color:#153733;width:100%;margin-top:7px;max-width:none!important}.fields{display:grid;grid-template-columns:1fr 1.4fr .7fr;gap:14px}.fields label{display:block}
+#list article{padding:15px}#list details{margin:12px 0 0;padding:10px;border:none;background:#f6f5ee}#list summary{font:14px Arial;cursor:pointer}#list a{font:14px Arial;text-decoration:underline}#list b{font-size:15px}#list label{min-width:0}#list span{color:#746339}#msg{z-index:5}
+dialog{width:min(92%,560px);color:#123735;border:0;border-radius:12px;padding:26px}dialog::backdrop{background:#092321aa}#names{max-height:36vh;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:750px){.fields{grid-template-columns:1fr;gap:4px}section{padding:16px 4vw}button{min-height:44px}#list label{display:flex;flex-wrap:wrap}}
+</style>
 <nav><a href="/">VENTARIO</a><button onclick="api('logout')">Odjava ↗</button></nav>
 <section><div class="flex"><h1>Kontrolna ploča</h1><button id="sync" onclick="api('sync')">Provjeri odgovore ↻</button></div><p id="note"></p><div id="stats"></div><div id="msg" role="status"></div>
-<details open><summary>Nova grupa ponuda</summary><p>Unesi ili zalijepi kontakte kojima smiješ poslati ponudu. Svaki redak treba sadržavati naziv tvrtke, e-mail i djelatnost odvojene točkom sa zarezom.</p><textarea id="lines" rows="4" placeholder="Naziv tvrtke; kontakt@example.com; građevina"></textarea><div class="flex"><label>Broj ponuda <input type="number" value="1" min="1" id="num" oninput="count()"></label><button id="gen" onclick="generate()">Generiraj 1 ponudu</button></div></details>
-<div class="flex"><h2>Ponude</h2><button class="light" onclick="backup()">Izvezi kopiju ↓</button></div>
-<div class="flex"><select id="filter" onchange="draw()"><option value="draft">Nacrti</option><option value="sent">Poslane</option><option value="reply">S odgovorom</option><option value="check">Provjeriti slanje</option></select><label><input id="all" type="checkbox" onchange="selectAll()">Odaberi sve</label><button class="gold" id="send" disabled onclick="sendNow()">Pošalji 0 ponuda</button></div>
-<div id="list"></div><small>Broj odgovora prikazuje povezane poruke u ulaznom sandučiću pri zadnjoj uspješnoj provjeri. Odgovori poslani kao nova poruka bez reference nisu uključeni.</small></section>
+<div class="campaign"><small>VENTARIO　/　REGIJA</small><h2>Pronađi firme</h2>
+<p>Pretraži regionalnu bazu prema tržištu i djelatnosti. Kontakti su kandidati za pregled. Adrese nisu provjerene slanjem.</p>
+<div class="fields"><label>Tržište<select id="market" onchange="refresh()"><option value="">Cijela regija</option></select></label><label>Djelatnost<select id="sector" onchange="refresh()"><option value="-1">Sve ciljane djelatnosti</option></select></label><label>Broj nacrta<input type="number" id="amount" min="1" value="100" oninput="refresh()"></label></div>
+<div class="flex"><p id="pool"></p><button class="gold" id="auto" onclick="autoDraft()">Generiraj 100 ponuda</button></div></div>
+<details><summary>Proširi bazu pretragom weba</summary><p id="live"></p><button id="lookup" onclick="lookup()">Traži nove firme</button></details>
+<details><summary>Privole i odjave</summary><p>Unesi adrese za koje imaš evidentirano dopuštenje, svaku u svoj red. Za odjavu upiši adrese i odaberi blokiranje. Time se uklanjaju njihovi nacrti.</p><textarea id="addresses" rows="4" placeholder="info@example.com"></textarea><input id="proof" placeholder="Izvor i datum privole"><label><input type="checkbox" id="consent">Imam privolu svakog navedenog primatelja za ponude Ventarija.</label><div class="flex"><button onclick="permit()">Evidentiraj privole</button><button class="light" onclick="block()">Blokiraj adrese</button></div><p id="blocked"></p></details>
+<details><summary>Ručni unos kontakata</summary><p>Unesi ili zalijepi kontakte kojima smiješ poslati ponudu. Svaki redak treba sadržavati naziv tvrtke, e-mail i djelatnost odvojene točkom sa zarezom.</p><textarea id="lines" rows="4" placeholder="Naziv tvrtke; kontakt@example.com; građevina"></textarea><div class="flex"><label>Broj ponuda <input type="number" value="1" min="1" id="num" oninput="count()"></label><button id="gen" onclick="generate()">Generiraj 1 ponudu</button></div></details>
+<div class="flex"><h2>Ponude</h2><button class="light" onclick="backup()">Izvezi kopiju ↓</button><button class="light" onclick="$('restore').click()">Uvezi kopiju ↑</button><input id="restore" type="file" accept=".json" hidden onchange="restoreFile(this)"></div>
+<div class="flex"><select id="filter" onchange="draw()"><option value="draft">Nacrti</option><option value="sent">Poslane</option><option value="reply">S odgovorom</option><option value="check">Provjeriti slanje</option><option value="eligible">S privolom</option></select><label>Broj za slanje <input type="number" min="1" value="190" id="quota" oninput="pick()"></label><button onclick="pick()" class="light">Odaberi broj</button><label><input id="all"  type="checkbox" onchange="selectAll()">Odaberi sve</label><button class="gold" id="send" disabled onclick="sendNow()">Pošalji 0 ponuda</button></div>
+<p id="total"></p><dialog id="review"><h2>Provjeri primatelje</h2><p>Svaka ponuda šalje se zasebno. Ostavi ovu stranicu otvorenu do kraja slanja.</p><div id="names"></div><div class="flex"><button class="light" onclick="$('review').close()">Odustani</button><button id="go" onclick="deliver()">Potvrdi</button></div></dialog><div id="list"></div><small>Broj odgovora prikazuje povezane poruke u ulaznom sandučiću pri zadnjoj uspješnoj provjeri. Odgovori poslani kao nova poruka bez reference nisu uključeni.</small></section>
 <script>
 const $=id=>document.getElementById(id)
-let rows=[],ready=false,busy=false
+let rows=[],ready=false,busy=false,state={},batch=[],sending=false
 function phrase(n){return n+' '+(n%10===1&&n%100!==11?'ponudu':[2,3,4].includes(n%10)&&![12,13,14].includes(n%100)?'ponude':'ponuda')}
 function count(){$('gen').textContent='Generiraj '+phrase(Number($('num').value))}
 async function api(action,data={}){
-if(busy)return;busy=true;$('msg').textContent='Obrada…'
+if(busy||sending)return;if(action!=='save'&&document.querySelector('[data-dirty]')&&!confirm('Odbaciti nespremljene izmjene?'))return;busy=true;$('msg').textContent='Obrada…'
 try{let r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Ventario':'1'},body:JSON.stringify(data)})
 if(r.status===401||action==='logout')return location.reload()
 if(!r.ok)throw Error()
-let x=await r.json();rows=x.rows;ready=x.ready;$('msg').textContent=x.msg
-$('note').textContent=(ready?'Sandučić konfiguriran. ':'info@ventario.eu nije povezan. Slanje i provjera odgovora su isključeni. ')+(x.temp?'Privremena pohrana — prije odlaska izvezi kopiju. Podaci se mogu izgubiti pri ponovnom pokretanju.':'')
+let x=await r.json();state=x;rows=x.rows;
+if($('market').options.length===1){for(let [k,v] of Object.entries(x.regions))$('market').add(new Option(v,k));x.sectors.forEach((v,i)=>$('sector').add(new Option(v,i)))}
+$('blocked').textContent='Blokirano: '+x.blocked.length
+$('live').textContent=x.live?'Pretražuje odabrana tržišta i djelatnosti. Prije početka prikazat će se broj API upita.':'Za nove rezultate s weba treba povezati Brave Search API (BRAVE_KEY). Regionalna baza radi bez ključa.'
+refresh();ready=x.ready;$('msg').textContent=x.msg
+$('note').textContent=(ready?'Sandučić konfiguriran. ':'info@ventario.eu nije povezan. Slanje i provjera odgovora su isključeni. ')+(x.temp?'Privremena pohrana — nakon svake izmjene izvezi kopiju i čuvaj je privatno. Nakon restarta prvo uvezi zadnju kopiju da ne ponoviš slanja.':'')
 $('sync').disabled=!ready
-if(action==='generate')$('filter').value='draft'
+if(['generate','auto'].includes(action))$('filter').value='draft'
 draw()
 }catch{$('msg').textContent='Radnja nije potvrđena. Provjeri podatke i osvježi prije ponovnog slanja.'}finally{busy=false}}
 function draw(){
 let sent=rows.filter(x=>x.status==='sent'),got=sent.filter(x=>x.replies)
 $('stats').innerHTML=['Nacrti','Poslano','Odgovori','Stopa odgovora'].map((s,i)=>'<article>'+s+'<strong>'+[rows.filter(x=>x.status==='draft').length,sent.length,rows.reduce((a,x)=>a+x.replies,0),sent.length?Math.round(got.length/sent.length*100)+'%':'—'][i]+'</strong></article>').join('')
-let f=$('filter').value;$('all').checked=false;$('all').disabled=f!=='draft'
+let f=$('filter').value;$('all').checked=false;$('all').disabled=!['draft','eligible'].includes(f)
 $('list').innerHTML=''
-for(let r of rows.filter(x=>f==='reply'?x.replies:x.status===f)){
+for(let r of rows.filter(x=>f==='reply'?x.replies:f==='eligible'?x.status==='draft'&&x.proof:x.status===f)){
 let a=document.createElement('article')
-a.innerHTML='<div class="flex"><label><input type="checkbox"><b></b></label><small></small></div><input aria-label="Predmet"><textarea aria-label="Poruka" rows="9"></textarea><div class="flex"><button class="light">Ukloni</button><button>Spremi izmjene</button></div>'
+a.innerHTML='<div class="flex"><label><input type="checkbox"><b></b></label><small></small></div><div class="flex"><span></span><a target="_blank" rel="noopener noreferrer">Izvor ↗</a></div><details><summary>Pregledaj i uredi poruku</summary><input aria-label="Predmet"><textarea aria-label="Poruka" rows="9"></textarea><div class="flex"><button class="light">Ukloni</button><button>Spremi izmjene</button></div></details>'
 let [c,s]=a.querySelectorAll('input'),b=a.querySelector('textarea'),[d,v]=a.querySelectorAll('button')
 a.querySelector('b').textContent=r.company+' · '+r.addr;a.querySelector('small').textContent=(r.stamp||'')+' · Odgovori '+r.replies
+let link=a.querySelector('a');if(r.url)link.href=r.url;else link.remove()
+a.querySelector('span').textContent=(r.c?state.regions[r.c]+' · '+state.sectors[r.i]:'Ručni unos')+' · '+(r.proof?'Privola evidentirana':'Bez privole')
+c.disabled=!r.proof
 s.value=r.subject;b.value=r.body;c.value=r.id;c.onchange=counter
 if(r.status!=='draft'){c.remove();s.readOnly=b.readOnly=true;d.remove();v.remove()}
 else{d.onclick=()=>confirm('Ukloniti nacrt?')&&api('delete',{id:r.id});v.onclick=()=>api('save',{id:r.id,subject:s.value,body:b.value})
@@ -40,10 +59,47 @@ $('list').append(a)}
 if(!$('list').children.length)$('list').textContent='Ovdje još nema ponuda.'
 counter()}
 function selected(){return Array.from(document.querySelectorAll('#list input:checked'),x=>Number(x.value))}
-function counter(){let n=selected().length;$('send').textContent='Pošalji '+phrase(n);$('send').disabled=!ready||!n||!!document.querySelector('[data-dirty]')}
-function selectAll(){document.querySelectorAll('#list input[type=checkbox]').forEach(x=>x.checked=$('all').checked);counter()}
+function counter(){let n=selected().length;$('send').textContent='Pošalji '+phrase(n);$('send').disabled=!ready||!n||!!document.querySelector('[data-dirty]');$('total').textContent='Odabrano '+n+' · S privolom u prikazu: '+document.querySelectorAll('#list input[type=checkbox]:enabled').length+' · Slanje je dostupno samo za adrese s evidentiranom privolom.'}
+function selectAll(){document.querySelectorAll('#list input[type=checkbox]:enabled').forEach(x=>x.checked=$('all').checked);counter()}
+function pick(){let n=Number($('quota').value);$('all').checked=false;document.querySelectorAll('#list input[type=checkbox]:enabled').forEach((x,i)=>x.checked=Number.isInteger(n)&&i<n);counter()}
+function filters(){return {country:$('market').value,sector:Number($('sector').value)}}
+function refresh(){if(!state.available)return;let {country,sector}=filters(),n=Number($('amount').value),v=state.available.filter(([c,i])=>(!country||country===c)&&(sector<0||sector===i)).length
+$('pool').textContent=v+' novih kontakata · Baza 26. 12. 2026.'
+$('auto').textContent='Generiraj '+phrase(Math.max(0,Math.min(v,n)));$('auto').disabled=!v||!Number.isInteger(n)||n<1
+$('lookup').disabled=!state.live}
+function autoDraft(){api('auto',{...filters(),n:Number($('amount').value)})}
+let pages={}
+async function lookup(){
+if(busy||sending)return
+let f=filters(),tasks=[]
+for(let c of Object.keys(state.regions))for(let i=0;i<state.sectors.length;i++)if((!f.country||f.country===c)&&(f.sector===-1||f.sector===i))tasks.push([c,i])
+if(!confirm('Pretraga koristi do '+tasks.length+' Brave API upita. Mogući su troškovi prema tvojem planu. Nastavi?'))return
+busy=true;let before=state.available.length,done=0,stop=false
+$('msg').innerHTML='Tražim… <button class="light" id="cancel">Zaustavi</button>';$('cancel').onclick=()=>stop=true
+for(let [country,sector] of tasks){
+if(stop)break
+let k=country+sector
+try{let r=await fetch('/api/lookup',{method:'POST',headers:{'Content-Type':'application/json','X-Ventario':'1'},body:JSON.stringify({country,sector,page:(pages[k]||0)%10})})
+if(!r.ok||!(await r.json()).ok)break
+pages[k]=(pages[k]||0)+1;done++;$('msg').firstChild.textContent=done+' / '+tasks.length+' '
+await new Promise(r=>setTimeout(r,1100))
+}catch{break}}
+busy=false;await api('list');$('msg').textContent='Završeno '+done+' od '+tasks.length+' pretraga. Novi kontakti: '+(state.available.length-before)+(done<tasks.length&&!stop?' · Provjeri API ključ i kvotu.':'')}
+function permit(){if(!$('consent').checked||$('proof').value.trim().length<5)return alert('Navedi izvor privole i potvrdi dopuštenje.');api('approve',{addresses:$('addresses').value,proof:$('proof').value,consent:true});$('consent').checked=false;$('addresses').value='';$('proof').value=''}
+function block(){if(confirm('Blokirati adrese i ukloniti njihove nacrte?'))api('suppress',{addresses:$('addresses').value})}
 function generate(){let n=Number($('num').value);if(Number.isInteger(n)&&n>0&&$('lines').value.trim())api('generate',{n,lines:$('lines').value});else alert('Unesi kontakte i pozitivan cijeli broj.')}
-function sendNow(){let ids=selected();if(confirm('Potvrđuješ slanje i dopuštenje za kontakt?\n'+rows.filter(x=>ids.includes(x.id)).map(x=>x.addr).join('\n')))api('send',{ids,confirm:true})}
-function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));a.download='ventario.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function sendNow(){let ids=selected();batch=rows.filter(x=>ids.includes(x.id));$('names').textContent=batch.map(r=>r.addr).join('\n');$('go').textContent='Potvrdi i pošalji '+phrase(batch.length);$('review').showModal()}
+async function deliver(){
+if(sending||busy)return;sending=true;$('review').close();$('send').disabled=true
+let done=0,stopped=false
+$('msg').innerHTML='Slanje… <button id="stop" class="light">Zaustavi</button>';$('stop').onclick=()=>stopped=true
+for(let r of batch){
+if(stopped)break
+try{let res=await fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json','X-Ventario':'1'},body:JSON.stringify({ids:[r.id],address:r.addr,confirm:true})})
+if(!res.ok||!(await res.json()).sent)break;done++;$('msg').firstChild.textContent=done+' / '+batch.length+' '
+}catch{break}}
+sending=false;await api('list');$('msg').textContent='Poslužitelj prihvatio '+done+' od '+batch.length+'. '+(done<batch.length?'Prekinuto. Provjeri stanje prije nastavka.':'')}
+async function restoreFile(input){try{let obj=JSON.parse(await input.files[0].text());if(confirm('Spojiti kopiju i postojeće zapise? Uvezi samo najnoviju kopiju zbog mogućih odjava.'))await api('restore',obj)}catch{alert('Neispravna kopija.')}input.value=''}
+async function backup(){let r=await fetch('/api/backup',{method:'POST',headers:{'Content-Type':'application/json','X-Ventario':'1'},body:'{}'});if(!r.ok)return alert('Izvoz nije uspio.');let copy=await r.json();let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(copy)],{type:'application/json'}));a.download='ventario-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 api('list')
 </script></html>
