@@ -12,6 +12,7 @@ db=sqlite3.connect(env('DB_PATH','pilot.db'),check_same_thread=False)
 db.row_factory=sqlite3.Row
 db.execute("create table if not exists letters(id integer primary key, company text, addr text unique, subject text, body text, status text, mid text, replies integer default 0, stamp text)")
 db.executescript('''
+create table if not exists cursors(c text,i integer,step integer,primary key(c,i));
 create table if not exists discovered(c text,i integer,addr text unique,url text);
 create table if not exists origins(addr text primary key,c text,i integer,url text);
 create table if not exists suppressed(addr text primary key);
@@ -70,14 +71,14 @@ def run(action:str,request:Request,data:dict):
   if action in ('backup','restore'):
    secret=env('OWNER_HASH').encode()
    if action=='backup':
-    payload=json.dumps({t:[list(x) for x in db.execute('select * from '+t)] for t in ['letters','origins','approved','suppressed','discovered']})
+    payload=json.dumps({t:[list(x) for x in db.execute('select * from '+t)] for t in ['letters','origins','approved','suppressed','discovered','cursors']})
     return dict(data=payload,signature=hmac.new(secret,payload.encode(),'sha256').hexdigest())
    raw=data.get('data','')
    check(raw and hmac.compare_digest(hmac.new(secret,raw.encode(),'sha256').hexdigest(),data.get('signature','')))
    saved=json.loads(raw)
    with db:
-    for t in ['origins','approved','suppressed','discovered']:
-     for row in saved[t]:
+    for t in ['origins','approved','suppressed','discovered','cursors']:
+     for row in saved.get(t,[]):
       db.execute('insert or ignore into '+t+' values('+','.join('?'*len(row))+')',row)
     for row in saved['letters']:
      if row[5]!='draft':
@@ -86,16 +87,22 @@ def run(action:str,request:Request,data:dict):
     db.execute('delete from approved where addr in (select addr from suppressed)')
     db.execute("delete from letters where status='draft' and addr in (select addr from suppressed)")
    msg='Kopija spojena s trenutnim podacima. Odjave imaju prednost.'
+  if action=='import':
+   count,skip=load_csv(db,data['csv'])
+   msg=f'Dodano u bazu: {count}. Preskočeno: {skip} (duplikati, blokirane ili neispravne adrese).'
   if action in ('auto','lookup'):
    c=data.get('country','')
    i=int(data.get('sector',-1))
-   check((not c or c in MARKETS) and -1<=i<5)
+   check((not c or c in MARKETS) and -1<=i<len(SECTORS))
    if action=='lookup':
-    page=int(data.get('page',0))
-    check(env('BRAVE_KEY') and c and i>=0 and 0<=page<=9)
+    cursor=db.execute('select step from cursors where c=? and i=?',(c,i)).fetchone()
+    page=cursor[0] if cursor else 0
+    check(env('BRAVE_KEY') and c and i>=0)
     try:
      found=list(discover(c,i,page))
-     with db:db.executemany('insert or ignore into discovered values(?,?,?,?)',found)
+     with db:
+      db.executemany('insert or ignore into discovered values(?,?,?,?)',found)
+      db.execute('insert or replace into cursors values(?,?,?)',(c,i,page+1))
      return dict(ok=True,added=len(found))
     except Exception:return dict(ok=False)
    else:
